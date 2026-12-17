@@ -53,6 +53,10 @@ Ninetails runs entirely inside Firefox on your computer.
   sort. It cannot read what's on the pages.
 - Your settings are stored in Firefox on your computer.
 - It doesn't run in private windows unless you allow it.
+- It shares nothing with other add-ons, except that its companion
+  ThirdEye (below), if you install it, can ask for your window names and
+  whether an address is on a window's list. ThirdEye never sees your rules,
+  profiles or closed tabs.
 
 **Permissions it asks for:**
 
@@ -178,6 +182,14 @@ A profile is a whole setup: windows, websites and behavior. You can create,
 duplicate, rename, delete, export and import profiles. Pick one as the
 **default** to use whenever Firefox starts on this computer. Export a
 profile on one computer and import it on another to carry your setup over.
+
+## Companion: ThirdEye (optional)
+
+ThirdEye is a separate add-on that saves the research papers open in one
+of your Ninetails windows into a dated folder in your Downloads, then
+closes those tabs. It uses each window's own list of websites, so it only
+touches pages that belong there. It's a separate install, so Ninetails
+itself never needs permission to read pages or download files.
 
 ## Windows shortcuts (optional)
 

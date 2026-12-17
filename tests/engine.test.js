@@ -385,3 +385,44 @@ test("per-window idle close: Random tabs unused for 3 days close; recent, pinned
   assert.equal(s.closedLog[0].window, "Random");
   assert.equal(s.config.categories.find((c) => c.id === "random").closeIdleMin, 4320);
 });
+
+test("companion API: only ThirdEye may ask; window list and on-the-list answers", async () => {
+  const THIRDEYE = "{8a46bbf4-e5a5-4384-b035-176316dc8aef}";
+  let W1, W2;
+  const { browser, msg } = boot((b) => {
+    W1 = b._addWindow([{ url: "https://www.nature.com/articles/x", active: true }, { url: "https://arxiv.org/abs/1" }], { focused: true });
+    W2 = b._addWindow([{ url: "https://some-blog.example/a", active: true }]);
+  });
+  await msg({ type: "getState" });
+  await msg({ type: "bindWindow", windowId: W2.id, catId: "random" });
+  const ext = (m, id) => browser.runtime.onMessageExternal.listeners[0](m, { id });
+
+  const denied = await ext({ type: "ninetails:windows" }, "someone-else@example");
+  assert.match(denied.error, /companion/);
+
+  const hello = await ext({ type: "ninetails:hello" }, THIRDEYE);
+  assert.equal(hello.api, 1);
+
+  const wins = await ext({ type: "ninetails:windows" }, THIRDEYE);
+  const w1 = wins.find((w) => w.windowId === W1.id);
+  assert.equal(w1.name, "Research");
+  assert.equal(wins.find((w) => w.windowId === W2.id).catchAll, true);
+
+  const r = await ext({ type: "ninetails:matchWindow", windowId: W1.id, items: [
+    { url: "https://www.nature.com/articles/x" },
+    { url: "https://github.com/a" },
+    { url: "https://unknown.example/" }
+  ] }, THIRDEYE);
+  assert.equal(r.name, "Research");
+  assert.deepEqual(Array.from(r.matches), [true, false, false], "only Research's own sites count");
+
+  const rnd = await ext({ type: "ninetails:matchWindow", windowId: W2.id, items: [{ url: "https://some-blog.example/a" }] }, THIRDEYE);
+  assert.deepEqual(Array.from(rnd.matches), [false], "catch-all windows have no list of their own");
+
+  // a title: rule never vouches for a page to a companion (any page can set its own title)
+  const st = await msg({ type: "getState" });
+  st.config.categories.find((c) => c.id === "research").patterns.push("title:Totally A Paper");
+  await msg({ type: "setConfig", config: st.config });
+  const t = await ext({ type: "ninetails:matchWindow", windowId: W1.id, items: [{ url: "https://unknown.example/", title: "Totally A Paper" }] }, THIRDEYE);
+  assert.deepEqual(Array.from(t.matches), [false]);
+});

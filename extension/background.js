@@ -850,6 +850,58 @@ async function handleMessage(msg) {
 
 browser.runtime.onMessage.addListener((msg) => handleMessage(msg).catch((e) => ({ error: e.message })));
 
+/* ------------------------------------------------------------------ */
+/* companion API (ThirdEye)                                            */
+/*                                                                     */
+/* Only the add-ons listed in COMPANIONS may ask. They get window      */
+/* names and yes/no answers about addresses they already hold; they    */
+/* never get Ninetails's rules, profiles or the closed-tabs list.      */
+/* ------------------------------------------------------------------ */
+
+const COMPANIONS = new Set(["{8a46bbf4-e5a5-4384-b035-176316dc8aef}"]); // ThirdEye
+const COMPANION_API = 1;
+
+/*
+ * True when the address is on this category's own list (not caught by
+ * "everything else"). Titles are ignored: any page can set its own title,
+ * so a title: rule must never vouch for a page to a companion.
+ */
+function onCategoryList(catId, url) {
+  const cls = S.classifier.classify(url || "", "");
+  return !!cls && cls.catId === catId && cls.patternIndex !== 9998;
+}
+
+async function handleExternal(msg, sender) {
+  if (!sender || !COMPANIONS.has(sender.id)) return { error: "Ninetails only answers its companion add-ons." };
+  await ready;
+  switch (msg && msg.type) {
+    case "ninetails:hello":
+      return { api: COMPANION_API, version: browser.runtime.getManifest().version, enabled: S.enabled };
+    case "ninetails:windows": {
+      const wins = await normalWindows(false);
+      return wins.map((w) => {
+        const cat = catById(S.winCat.get(w.id));
+        return { windowId: w.id, catId: cat ? cat.id : null, name: cat ? cat.name : null, catchAll: !!(cat && cat.catchAll) };
+      });
+    }
+    case "ninetails:matchWindow": {
+      const catId = S.winCat.get(msg.windowId);
+      const cat = catById(catId);
+      const items = Array.isArray(msg.items) ? msg.items.slice(0, 2000) : [];
+      if (!cat) return { catId: null, name: null, matches: items.map(() => false) };
+      return {
+        catId: cat.id,
+        name: cat.name,
+        catchAll: !!cat.catchAll,
+        matches: items.map((it) => onCategoryList(cat.id, it && it.url))
+      };
+    }
+  }
+  return { error: "Unknown request." };
+}
+
+browser.runtime.onMessageExternal.addListener((msg, sender) => handleExternal(msg, sender).catch((e) => ({ error: e.message })));
+
 browser.menus.onClicked.addListener((info, tab) => { onMenuClick(info, tab).catch((e) => console.error(e)); });
 
 browser.commands.onCommand.addListener((name) => { if (name === "tidy-now") tidyNow(); });

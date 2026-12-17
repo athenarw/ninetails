@@ -53,6 +53,8 @@ function createBrowser(extDir) {
       getURL: (p) => "moz-extension://test-uuid/" + p.replace(/^\//, ""),
       sendMessage: async (m) => { sent.push(m); throw new Error("no receiver"); },
       onMessage: ev(),
+      onMessageExternal: ev(),
+      getManifest: () => ({ version: "test" }),
       onStartup: ev(),
       openOptionsPage: async () => { b._openedOptions = (b._openedOptions || 0) + 1; }
     },
