@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 (2026-12-22)
+- Each window can set its own tab order: the profile's sort setting (as before),
+  opened oldest → newest, or opened newest → oldest.
+- Ninetails now remembers when each tab was opened, stored with the tab so it
+  survives restarts and moves between windows. Tabs open before this version
+  count from when Ninetails first saw them. The profile-wide "order opened" sort
+  uses these times too (it used Firefox's tab numbers before, which reset on
+  restart).
+
 ## 0.2.0 (2026-12-17)
 - Companion API for the ThirdEye add-on: ThirdEye can list your windows and
   ask whether an address is on a window's own list. Only ThirdEye's add-on ID

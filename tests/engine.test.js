@@ -426,3 +426,50 @@ test("companion API: only ThirdEye may ask; window list and on-the-list answers"
   const t = await ext({ type: "ninetails:matchWindow", windowId: W1.id, items: [{ url: "https://unknown.example/", title: "Totally A Paper" }] }, THIRDEYE);
   assert.deepEqual(Array.from(t.matches), [false]);
 });
+
+test("a window can order its tabs by when they were opened, newest or oldest first", async () => {
+  let W1, W2;
+  const { browser, msg } = boot((b) => {
+    W1 = b._addWindow([{ url: "https://claude.ai/", active: true }], { focused: true });
+    W2 = b._addWindow([
+      { url: "https://github.com/a", active: true },
+      { url: "https://github.com/b" },
+      { url: "https://github.com/c" },
+      { url: "https://stackoverflow.com/q/1" }
+    ]);
+    // b and c were opened in an earlier session; their times come back with the tabs
+    b._tabValues.set(W2.tabs[1].id, { "nt-opened": 1000 });
+    b._tabValues.set(W2.tabs[2].id, { "nt-opened": 3000 });
+    b._tabValues.set(W2.tabs[3].id, { "nt-opened": 2000 });
+  });
+  let s = await msg({ type: "getState" });
+  assert.equal(s.windows.find((w) => w.id === W2.id).catId, "code");
+  s.config.categories.find((c) => c.id === "code").sortMode = "opened-desc";
+  s.config.settings.features = { move: false, dedupe: false, sort: true };
+  await msg({ type: "setConfig", config: s.config });
+  await msg({ type: "tidyNow" });
+  // github.com/a has no saved time: Ninetails first saw it just now, so it's the newest
+  assert.deepEqual(urls(W2), ["https://github.com/a", "https://github.com/c", "https://stackoverflow.com/q/1", "https://github.com/b"]);
+
+  s = await msg({ type: "getState" });
+  s.config.categories.find((c) => c.id === "code").sortMode = "opened";
+  await msg({ type: "setConfig", config: s.config });
+  await msg({ type: "tidyNow" });
+  assert.deepEqual(urls(W2), ["https://github.com/b", "https://stackoverflow.com/q/1", "https://github.com/c", "https://github.com/a"]);
+
+  // the first-seen time is written onto the tab (after a delay), so it survives a restart
+  await sleep(60);
+  const aId = W2.tabs.find((t) => t.url === "https://github.com/a").id;
+  assert.equal(typeof browser._tabValues.get(aId)["nt-opened"], "number");
+  assert.equal(browser._tabValues.get(W2.tabs.find((t) => t.url === "https://github.com/b").id)["nt-opened"], 1000, "saved times are never overwritten");
+});
+
+test("windows without their own order keep using the profile's sort setting", async () => {
+  let W2;
+  const { msg } = boot((b) => {
+    b._addWindow([{ url: "https://claude.ai/", active: true }], { focused: true });
+    W2 = b._addWindow([{ url: "https://pypi.org/p/x", active: true }, { url: "https://github.com/a" }, { url: "https://github.com/b" }]);
+  });
+  await msg({ type: "tidyNow" });
+  assert.deepEqual(urls(W2), ["https://github.com/a", "https://github.com/b", "https://pypi.org/p/x"]);
+});

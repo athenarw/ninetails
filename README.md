@@ -132,13 +132,17 @@ checked from top to bottom, and the first match wins, so put more specific
 windows above general ones. You can rename, reorder, merge two windows into
 one, or delete them.
 
-Two extra options on each window:
+Extra options on each window:
 
 - **Also catch everything no other window claims** makes it the catch-all.
   The example *Random* window is set up this way.
 - **Close this window's tabs unused for…** closes that window's tabs once
   you haven't looked at them for the time you choose, for example 3 days for
   *Random*.
+- **Tab order** keeps the profile's sort setting, or orders this window's
+  tabs by when they were opened: oldest first or newest first. Ninetails
+  remembers each tab's opening time across restarts; tabs that were already
+  open before you installed it count from when it first saw them.
 
 ### Describing websites
 

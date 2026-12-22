@@ -165,3 +165,21 @@ test("auto-close can target Firefox pages like about:newtab and What's New", () 
   assert.equal(classify("about:newtab", ""), null, "about: pages are never moved or sorted");
   assert.equal(NT.validatePattern("about:newtab"), null);
 });
+
+test("sortTabs by opening time: oldest first, newest first, unknown counts as oldest, ties keep order", () => {
+  const { classify } = NT.buildClassifier(NT.normalizeConfig({ categories: [] }));
+  const tabs = [{ id: 1, url: "https://a.example/" }, { id: 2, url: "https://b.example/" }, { id: 3, url: "https://c.example/" }, { id: 4, url: "https://d.example/" }, { id: 5, url: "https://e.example/" }];
+  const opened = { 1: 300, 2: 100, 3: undefined, 4: 200, 5: 100 };
+  const at = (t) => opened[t.id];
+  assert.deepEqual(NT.sortTabs(tabs, "opened", classify, null, at), [3, 2, 5, 4, 1]);
+  assert.deepEqual(NT.sortTabs(tabs, "opened-desc", classify, null, at), [1, 4, 2, 5, 3]);
+});
+
+test("a window's own sort order is kept only if it's one of the allowed choices", () => {
+  const c = NT.normalizeConfig({ categories: [
+    { id: "a", name: "A", sortMode: "opened-desc" },
+    { id: "b", name: "B", sortMode: "nonsense" },
+    { id: "c", name: "C" }
+  ] });
+  assert.deepEqual(c.categories.map((x) => x.sortMode), ["opened-desc", null, null]);
+});

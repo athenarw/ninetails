@@ -227,6 +227,8 @@
       catchAll: !!cat.catchAll,
       // close this window's tabs once unused this many minutes (null = never)
       closeIdleMin: Number(cat.closeIdleMin) > 0 ? Math.min(Number(cat.closeIdleMin), 365 * 24 * 60) : null,
+      // this window's own tab order (null = use the profile's sort setting)
+      sortMode: NT.WINDOW_SORT_MODES.includes(cat.sortMode) ? cat.sortMode : null,
       patterns: Array.isArray(cat.patterns) ? cat.patterns.map(String).filter((p) => p.trim()) : []
     }));
     // only one "everything else" window
@@ -282,11 +284,25 @@
 
   /* ---------- sorting ---------- */
 
+  /* Orders a single window can choose instead of the profile's sort setting. */
+  NT.WINDOW_SORT_MODES = ["opened", "opened-desc"];
+
   /*
    * Returns tab ids (unpinned, in the given list) in the desired order.
-   * `classify` is the classifier fn; `windowCatId` the category bound to the window.
+   * `classify` is the classifier fn; `windowCatId` the category bound to the window;
+   * `openedAt(tab)` gives when the tab was opened (ms), or undefined if unknown.
+   * Tabs with no known opening time count as oldest; ties keep their current order.
    */
-  NT.sortTabs = function (tabs, mode, classify, windowCatId) {
+  NT.sortTabs = function (tabs, mode, classify, windowCatId, openedAt) {
+    const when = (x) => {
+      const v = openedAt ? openedAt(x.t) : undefined;
+      return typeof v === "number" && Number.isFinite(v) ? v : -Infinity;
+    };
+    const byOpened = (dir) => (a, b) => {
+      const wa = when(a), wb = when(b);
+      if (wa !== wb) return wa < wb ? -dir : dir;
+      return a.i - b.i;
+    };
     const keyed = tabs.map((t, i) => {
       const cls = classify(t.url, t.title);
       return { t, i, cls, host: NT.hostOf(t.url) };
@@ -299,7 +315,8 @@
       },
       domain: (a, b) => (a.host < b.host ? -1 : a.host > b.host ? 1 : a.i - b.i),
       recent: (a, b) => ((b.t.lastAccessed || 0) - (a.t.lastAccessed || 0)) || a.i - b.i,
-      opened: (a, b) => (a.t.id - b.t.id)
+      opened: byOpened(1),        // oldest → newest
+      "opened-desc": byOpened(-1) // newest → oldest
     }[mode] || null;
     if (!cmp) return tabs.map((t) => t.id);
 

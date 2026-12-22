@@ -17,6 +17,7 @@ function createBrowser(extDir) {
   const windows = new Map(); // id -> {id, focused, incognito, tabs:[], values:{}, titlePreface}
   const store = {};
   const recentlyClosed = [];
+  const tabValues = new Map(); // tabId -> { key: value }, like sessions tab values
   const menus = [];
   const sent = [];
 
@@ -38,6 +39,7 @@ function createBrowser(extDir) {
     _menus: menus,
     _sent: sent,
     _recentlyClosed: recentlyClosed,
+    _tabValues: tabValues,
     _addWindow(tabs, opts) {
       const w = { id: nextWin++, focused: false, incognito: false, tabs: [], values: {}, titlePreface: "" };
       Object.assign(w, opts || {});
@@ -80,6 +82,8 @@ function createBrowser(extDir) {
       getWindowValue: async (id, k) => { const w = windows.get(id); if (!w) throw new Error("no window"); return w.values[k]; },
       setWindowValue: async (id, k, v) => { const w = windows.get(id); if (!w) throw new Error("no window"); w.values[k] = JSON.parse(JSON.stringify(v)); },
       removeWindowValue: async (id, k) => { const w = windows.get(id); if (!w) throw new Error("no window"); delete w.values[k]; },
+      getTabValue: async (id, k) => { if (!findTab(id)) throw new Error("no tab"); return (tabValues.get(id) || {})[k]; },
+      setTabValue: async (id, k, v) => { if (!findTab(id)) throw new Error("no tab"); const o = tabValues.get(id) || {}; o[k] = v; tabValues.set(id, o); },
       getRecentlyClosed: async () => recentlyClosed.slice(),
       restore: async (sid) => { const i = recentlyClosed.findIndex((r) => r.tab.sessionId === sid); const r = recentlyClosed.splice(i, 1)[0]; b._addWindow([{ url: r.tab.url }]); }
     },

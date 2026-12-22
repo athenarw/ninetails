@@ -208,6 +208,7 @@ function renderCats() {
       h("div", { class: "addpat" }, inp, h("button", { onclick: add }, "Add")),
       h("div", { style: "margin-top:6px" }, catchAll),
       idleCloseRow(c),
+      sortRow(c),
       err);
   }));
 }
@@ -243,6 +244,32 @@ function idleCloseRow(c) {
   const due = state.idleDue && state.idleDue[c.id];
   return h("div", { class: "row small", style: "margin-top:6px" }, toggle, num, sel,
     mins && due ? h("span", { class: "muted" }, `(${due} due now; they close a few at a time)`) : null);
+}
+
+/* "Tab order: same as Behavior / oldest → newest / newest → oldest" */
+const SORT_LABELS = {
+  rule: "window rule order, then site",
+  domain: "site name (A–Z)",
+  recent: "most recently used first",
+  opened: "opened: oldest → newest"
+};
+function sortRow(c) {
+  const sel = h("select", { "aria-label": "Tab order for " + c.name },
+    h("option", { value: "" }, `Same as Behavior setting (${SORT_LABELS[cfg.settings.sortMode] || cfg.settings.sortMode})`),
+    h("option", { value: "opened", selected: c.sortMode === "opened" }, "Opened: oldest → newest"),
+    h("option", { value: "opened-desc", selected: c.sortMode === "opened-desc" }, "Opened: newest → oldest"));
+  if (!c.sortMode) sel.value = "";
+  sel.addEventListener("change", () => {
+    c.sortMode = sel.value || null;
+    save(true);
+    renderCats();
+  });
+  const notes = [];
+  if (!cfg.settings.features.sort) notes.push("sorting is switched off under Behavior, so this has no effect until you turn it on");
+  else if (!cfg.settings.sortFocusedWindow) notes.push("applied when you're not using this window, or on Tidy now");
+  return h("div", { class: "row small", style: "margin-top:6px" },
+    h("span", {}, "Tab order:"), sel,
+    notes.length ? h("span", { class: "muted" }, "(" + notes.join("; ") + ")") : null);
 }
 
 function winLabel(w) {

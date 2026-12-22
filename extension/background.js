@@ -35,6 +35,7 @@ const S = {
   bindings: new Map(), // catId -> windowId
   winCat: new Map(),   // windowId -> catId
   seen: new Map(),     // tabId -> { catId, since }
+  openedAt: new Map(), // tabId -> when the tab was opened (ms), kept with the tab across restarts
   exempt: new Set(),   // tabIds the user placed by hand
   ourMoves: new Set(), // tabIds currently being moved by Ninetails
   titled: new Map(),   // windowId -> titlePreface we last set
@@ -438,7 +439,9 @@ async function doSort(wins, res, manual) {
     if (st.respectTabGroups && tabs.some(inGroup)) continue;
     const pinned = tabs.filter((t) => t.pinned).length;
     const unpinned = tabs.filter((t) => !t.pinned);
-    const desired = NT.sortTabs(unpinned, st.sortMode, fn, catId);
+    const cat = catById(catId);
+    const mode = (cat && cat.sortMode) || st.sortMode; // a window's own order wins over the profile's
+    const desired = NT.sortTabs(unpinned, mode, fn, catId, (t) => S.openedAt.get(t.id));
     const current = unpinned.map((t) => t.id);
     if (desired.every((id, i) => id === current[i])) continue;
     try {
@@ -921,10 +924,46 @@ async function handleLaunch(tabId, url) {
   return openSettings(tabId);
 }
 
+/* ------------------------------------------------------------------ */
+/* when each tab was opened                                            */
+/*                                                                     */
+/* Stored on the tab itself (sessions tab value), so it survives       */
+/* restarts and moves between windows. Tabs that were already open     */
+/* before this existed get the time Ninetails first saw them.          */
+/* ------------------------------------------------------------------ */
+
+const OPENED_KEY = "nt-opened";
+
+const isTime = (v) => typeof v === "number" && Number.isFinite(v);
+
+/*
+ * Use the tab's stored opening time if it has one. If not, use `fallback` for
+ * now, and only write it to the tab after `persistAfterMs`: while Firefox is
+ * still restoring a session, a tab's saved value can arrive late, and writing
+ * too early would overwrite the real time.
+ */
+async function loadOpenedAt(tabId, fallback, persistAfterMs) {
+  let v;
+  try { v = await browser.sessions.getTabValue(tabId, OPENED_KEY); } catch (e) { return; }
+  if (isTime(v)) { S.openedAt.set(tabId, v); return; }
+  if (!S.openedAt.has(tabId)) S.openedAt.set(tabId, fallback);
+  setTimeout(async () => {
+    try {
+      const again = await browser.sessions.getTabValue(tabId, OPENED_KEY);
+      if (isTime(again)) { S.openedAt.set(tabId, again); return; }
+      await browser.sessions.setTabValue(tabId, OPENED_KEY, S.openedAt.has(tabId) ? S.openedAt.get(tabId) : fallback);
+    } catch (e) { /* tab gone */ }
+  }, persistAfterMs || 0);
+}
+
 browser.tabs.onCreated.addListener(async (tab) => {
+  const created = Date.now();
+  S.openedAt.set(tab.id, created);
   await ready;
   if (tab.url && LAUNCH_RE.test(tab.url)) return handleLaunch(tab.id, tab.url);
-  track(tab, Date.now());
+  track(tab, created);
+  // a tab brought back by session restore or "reopen closed tab" carries its old time; give it a moment to arrive
+  setTimeout(() => { loadOpenedAt(tab.id, created, 30000); }, 2000);
 });
 
 browser.tabs.onUpdated.addListener(async (tabId, info, tab) => {
@@ -936,6 +975,7 @@ browser.tabs.onUpdated.addListener(async (tabId, info, tab) => {
 browser.tabs.onRemoved.addListener((tabId) => {
   S.seen.delete(tabId);
   S.exempt.delete(tabId);
+  S.openedAt.delete(tabId);
 });
 
 browser.tabs.onAttached.addListener(async (tabId, info) => {
@@ -1025,7 +1065,11 @@ async function init() {
   await persist();
   await bindAll();
   const now = Date.now();
-  for (const t of await browser.tabs.query({})) track(t, now);
+  const allTabs = await browser.tabs.query({});
+  for (const t of allTabs) track(t, now);
+  for (let i = 0; i < allTabs.length; i += 50) {
+    await Promise.all(allTabs.slice(i, i + 50).map((t) => loadOpenedAt(t.id, now, 30000)));
+  }
   await buildMenus();
   browser.alarms.create("nt-tick", { periodInMinutes: 1 });
   S.loaded = true;
