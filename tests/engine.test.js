@@ -425,6 +425,16 @@ test("companion API: only ThirdEye may ask; window list and on-the-list answers"
   await msg({ type: "setConfig", config: st.config });
   const t = await ext({ type: "ninetails:matchWindow", windowId: W1.id, items: [{ url: "https://unknown.example/", title: "Totally A Paper" }] }, THIRDEYE);
   assert.deepEqual(Array.from(t.matches), [false]);
+
+  // never-touch pages are flagged for any window, bound or not
+  const st2 = await msg({ type: "getState" });
+  st2.config.settings.exclude = ["bank.example"];
+  await msg({ type: "setConfig", config: st2.config });
+  const ex = await ext({ type: "ninetails:matchWindow", windowId: W2.id, items: [{ url: "https://www.bank.example/acct" }, { url: "https://some-blog.example/a" }] }, THIRDEYE);
+  assert.deepEqual(Array.from(ex.excluded), [true, false]);
+  const none = await ext({ type: "ninetails:matchWindow", windowId: 99999, items: [{ url: "https://www.bank.example/acct" }] }, THIRDEYE);
+  assert.equal(none.catId, null);
+  assert.deepEqual(Array.from(none.excluded), [true]);
 });
 
 test("a window can order its tabs by when they were opened, newest or oldest first", async () => {

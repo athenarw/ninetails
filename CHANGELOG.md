@@ -8,6 +8,8 @@
   count from when Ninetails first saw them. The profile-wide "order opened" sort
   uses these times too (it used Firefox's tab numbers before, which reset on
   restart).
+- Companion API: `ninetails:matchWindow` also reports which addresses are on the
+  never-touch list, for any window, so ThirdEye can skip them everywhere.
 
 ## 0.2.0 (2026-12-17)
 - Companion API for the ThirdEye add-on: ThirdEye can list your windows and

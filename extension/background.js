@@ -891,12 +891,15 @@ async function handleExternal(msg, sender) {
       const catId = S.winCat.get(msg.windowId);
       const cat = catById(catId);
       const items = Array.isArray(msg.items) ? msg.items.slice(0, 2000) : [];
-      if (!cat) return { catId: null, name: null, matches: items.map(() => false) };
+      // pages on the never-touch list, for any window (titles ignored, as above)
+      const excluded = items.map((it) => S.classifier.isExcluded((it && it.url) || "", ""));
+      if (!cat) return { catId: null, name: null, catchAll: false, matches: items.map(() => false), excluded };
       return {
         catId: cat.id,
         name: cat.name,
         catchAll: !!cat.catchAll,
-        matches: items.map((it) => onCategoryList(cat.id, it && it.url))
+        matches: items.map((it) => onCategoryList(cat.id, it && it.url)),
+        excluded
       };
     }
   }
